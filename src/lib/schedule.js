@@ -120,7 +120,7 @@ function findValidPositions(grid, day, blockSlots) {
 	return positions;
 }
 
-
+// Coloca un bloque en un día al azar
 function placeBlock(grid, block) {
 	const blockSlots = block.duration * SLOTS_PER_HOUR;
 
@@ -142,46 +142,49 @@ function placeBlock(grid, block) {
 	return false;
 }
 
-
-// TESTS
-const grid = createEmptyGrid();
-const fixedBlocks = [
-	{ name: "Dormir", type: "sleep", days: [0, 1, 2, 3, 4, 5, 6], start: "23:00", end: "07:00" },
-	{ name: "Desayuno", type: "meal", days: [0, 1, 2, 3, 4, 5, 6], start: "09:00", end: "09:30" },
-	{ name: "Comida", type: "meal", days: [0, 1, 2, 3, 4, 5, 6], start: "13:00", end: "14:00" },
-];
-
-fillFixedBlocks(grid, fixedBlocks);
-
-console.log("Slots libres:", countFreeSlots(grid));
-console.log("Primeros 10 libres:", getFreeSlots(grid).slice(0, 10));
-console.log("Total libres (debe coincidir):", getFreeSlots(grid).length);
-
-console.log(splitActivityIntoBlocks({ name: "Gym", hours: 5, minBlock: 1, maxBlock: 2 }));
-
-console.log(splitActivityIntoBlocks({ name: "Leer", hours: 3, minBlock: 0.5, maxBlock: 1 }));
-
-console.log(splitActivityIntoBlocks({ name: "Estudiar", hours: 20, minBlock: 2, maxBlock: 3 }));
-
-try {
-	splitActivityIntoBlocks({ name: "Imposible", hours: 5, minBlock: 2, maxBlock: 2 });
-} catch (e) {
-	console.log("Error esperado:", e.message);
-}
-
-// MORE TESTS
-fillFixedBlocks(grid, fixedBlocks);
-
-const block = { name: "Gym", duration: 2 };
-const ok = placeBlock(grid, block);
-console.log("¿Colocado?", ok);
-
-console.log("=== TODA LA SEMANA ===");
-for (let s = 0; s < SLOTS_PER_WEEK; s++) {
-  const { day, slotInDay } = fromGlobalSlot(s);
-  const hour = slotInDayToHour(slotInDay);
-  const name = grid[s]?.name ?? "libre";
-  if (name !== "libre") {
-    console.log(`día ${day} ${hour} ${name}`);
+function placeBlocks(grid, activities) {
+  // 1. Trocear y juntar
+  const allBlocks = activities.flatMap(activity => splitActivityIntoBlocks(activity));
+  // 2. Ordenar (mayor a menor)
+  allBlocks.sort((a, b) => b.duration - a.duration);
+  // 3. Colocar
+  const failed = [];
+  for (const block of allBlocks) {
+    if (!placeBlock(grid, block)) {
+      failed.push(block);
+    }
   }
+  
+  return failed;
 }
+
+export function generateSchedule(config) {
+  // 1. Creamos la rejilla vacía
+  const grid = createEmptyGrid();
+
+  // 2. Colocamos los bloques fijos (sueño, comidas, trabajo)
+  fillFixedBlocks(grid, config.fixedBlocks);
+
+  // 3. Troceamos las actividades y las colocamos
+  const failedBlocks = placeBlocks(grid, config.activities);
+
+  // 4. Devolvemos la rejilla llena y los bloques que no cupieron
+  return { grid, failedBlocks };
+}
+
+const config = {
+  fixedBlocks: [
+    { name: "Dormir",   type: "sleep", days: [0,1,2,3,4,5,6], start: "23:00", end: "07:00" },
+    { name: "Desayuno", type: "meal",  days: [0,1,2,3,4,5,6], start: "09:00", end: "09:30" },
+    { name: "Comida",   type: "meal",  days: [0,1,2,3,4,5,6], start: "13:00", end: "14:00" },
+	{ name: "Cena",   type: "meal",  days: [0,1,2,3,4,5,6], start: "21:00", end: "21:30" },
+  ],
+  activities: [
+    { name: "Estudiar", hours: 20, minBlock: 2, maxBlock: 3 },
+    { name: "Gym",      hours: 5,  minBlock: 1, maxBlock: 2 },
+  ]
+};
+
+const result = generateSchedule(config);
+console.log("Bloques que no cupieron:", result.failedBlocks);
+console.log("Slots libres restantes:", countFreeSlots(result.grid));
